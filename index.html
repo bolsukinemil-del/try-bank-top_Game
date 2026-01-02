@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Try-bank | Будущее в твоих руках</title>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+    
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --sber-green: #21a038;
+            --sber-dark: #1a1a1a;
+            --bg-light: #f4f4f4;
+            --white: #ffffff;
+            --gray: #888;
+        }
+
+        body {
+            font-family: 'Roboto', sans-serif;
+            background-color: var(--bg-light);
+            margin: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            color: var(--sber-dark);
+        }
+
+        /* Авторизация */
+        #auth-container, #main-app {
+            width: 100%;
+            max-width: 500px;
+            background: var(--white);
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            overflow: hidden;
+            padding: 20px;
+            display: none;
+        }
+
+        .active { display: block !important; }
+
+        .logo {
+            text-align: center;
+            font-size: 28px;
+            font-weight: bold;
+            color: var(--sber-green);
+            margin-bottom: 20px;
+        }
+
+        input, button {
+            width: 100%;
+            padding: 12px;
+            margin: 10px 0;
+            border-radius: 10px;
+            border: 1px solid #ddd;
+            box-sizing: border-box;
+        }
+
+        button {
+            background-color: var(--sber-green);
+            color: white;
+            border: none;
+            font-weight: bold;
+            cursor: pointer;
+            transition: 0.3s;
+        }
+
+        button:hover { opacity: 0.8; }
+
+        /* Навигация */
+        nav {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .nav-btn {
+            background: #eee;
+            color: #333;
+            font-size: 12px;
+            padding: 10px 5px;
+        }
+
+        /* Стили разделов */
+        .section { display: none; margin-top: 20px; }
+        .section.active { display: block; }
+
+        .card-box {
+            background: linear-gradient(135deg, #21a038 0%, #0d5c1e 100%);
+            color: white;
+            padding: 20px;
+            border-radius: 15px;
+            position: relative;
+            margin-bottom: 20px;
+        }
+
+        .clicker-btn {
+            width: 150px;
+            height: 150px;
+            border-radius: 50%;
+            background: var(--sber-green);
+            margin: 20px auto;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 40px;
+            box-shadow: 0 5px 15px rgba(33, 160, 56, 0.4);
+        }
+
+        .history-item {
+            padding: 10px;
+            border-bottom: 1px solid #eee;
+            font-size: 14px;
+        }
+
+        /* Инвестиции */
+        .candles {
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            margin: 20px 0;
+        }
+        .candle { width: 30px; height: 60px; }
+        .red { background: #ff4d4d; }
+        .green { background: #2ecc71; }
+
+        /* Таблицы */
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 10px; text-align: left; border-bottom: 1px solid #ddd; }
+
+        .timer { font-weight: bold; color: #e67e22; }
+    </style>
+</head>
+<body>
+
+    <div id="auth-container" class="active">
+        <div class="logo">Try-bank</div>
+        <div id="login-form">
+            <input type="text" id="auth-login" placeholder="Логин">
+            <input type="password" id="auth-pass" placeholder="Пароль">
+            <button onclick="handleAuth('login')">Войти</button>
+            <button style="background: #555;" onclick="toggleAuth(false)">Регистрация</button>
+        </div>
+        <div id="reg-form" style="display: none;">
+            <input type="text" id="reg-login" placeholder="Придумайте логин">
+            <input type="password" id="reg-pass" placeholder="Пароль">
+            <button onclick="handleAuth('register')">Создать аккаунт</button>
+            <button style="background: #555;" onclick="toggleAuth(true)">Назад</button>
+        </div>
+    </div>
+
+    <div id="main-app">
+        <div class="logo">Try-bank</div>
+        <div style="text-align: center; margin-bottom: 10px;">
+            <span id="user-display-name" style="font-weight: bold;"></span><br>
+            <small id="user-display-card"></small>
+        </div>
+
+        <div style="background: #f9f9f9; padding: 15px; border-radius: 10px; text-align: center;">
+            <h2 id="balance-rub">0 ₽</h2>
+            <h3 id="balance-usd">0 $</h3>
+        </div>
+
+        <div id="s-main" class="section active">
+            <div class="card-box">
+                <div>Debit Card</div>
+                <div id="card-number-full" style="margin-top: 20px; letter-spacing: 2px;">**** **** **** ****</div>
+                <div style="margin-top: 10px; font-size: 12px;">VALID THRU 12/30</div>
+            </div>
+            <h3>История операций</h3>
+            <div id="history-list"></div>
+        </div>
+
+        <div id="s-transfer" class="section">
+            <h3>Перевод по номеру карты</h3>
+            <input type="text" id="tr-card" placeholder="Номер карты получателя">
+            <input type="number" id="tr-amount" placeholder="Сумма ₽">
+            <button onclick="executeTransfer()">Перевести</button>
+        </div>
+
+        <div id="s-clicker" class="section">
+            <h3>Заработок</h3>
+            <div class="clicker-btn" onclick="mineMoney()">₽</div>
+            <p style="text-align: center;">Нажимай, чтобы получить 1₽</p>
+        </div>
+
+        <div id="s-exchange" class="section">
+            <h3>Обмен валюты</h3>
+            <div id="exchange-locked">
+                <p>Для обмена нужен сертификат "Разрешение на обмен".</p>
+                <p>Стоимость заявки: 50.000 ₽</p>
+                <button onclick="openVerification()">Получить разрешение</button>
+            </div>
+            <div id="exchange-unlocked" style="display: none;">
+                <p>Курс: 1$ = 100₽</p>
+                <input type="number" id="ex-rub" placeholder="Отдаю ₽" oninput="calcExchange()">
+                <p>Вы получите: <span id="ex-res">0</span> $</p>
+                <button onclick="executeExchange()">Обменять</button>
+            </div>
+        </div>
+
+        <div id="s-invest" class="section">
+            <h3>Инвестиции (Бинарные опционы)</h3>
+            <div id="candle-area" class="candles">
+                </div>
+            <p id="invest-hint" style="font-size: 12px; color: var(--gray);"></p>
+            <input type="number" id="inv-amount" placeholder="Ставка">
+            <div style="display: flex; gap: 10px;">
+                <button style="background: #2ecc71;" onclick="makeTrade('up')">Вверх</button>
+                <button style="background: #ff4d4d;" onclick="makeTrade('down')">Вниз</button>
+            </div>
+        </div>
+
+        <div id="s-leaderboard" class="section">
+            <h3>Лидеры банка</h3>
+            <table>
+                <thead><tr><th>Имя</th><th>₽</th><th>$</th></tr></thead>
+                <tbody id="leader-table"></tbody>
+            </table>
+        </div>
+
+        <div id="s-docs" class="section">
+            <h3>Проверка данных</h3>
+            <div id="doc-step-1">
+                <p>Введите 50 трехзначных чисел через пробел:</p>
+                <textarea id="doc-numbers" rows="4" style="width:100%"></textarea>
+                <button onclick="checkStep1()">Далее</button>
+            </div>
+            <div id="doc-step-2" style="display: none;">
+                <p>Решите примеры:</p>
+                <div id="math-problems"></div>
+                <button onclick="checkStep2()">Подать заявку (50.000₽)</button>
+            </div>
+            <div id="doc-step-3" style="display: none;">
+                <p>Заявка на рассмотрении...</p>
+                <div class="timer" id="wait-timer">05:00:00</div>
+            </div>
+        </div>
+
+        <nav>
+            <button class="nav-btn" onclick="showSection('s-main')">Главная</button>
+            <button class="nav-btn" onclick="showSection('s-transfer')">Перевод</button>
+            <button class="nav-btn" onclick="showSection('s-clicker')">Кликер</button>
+            <button class="nav-btn" onclick="showSection('s-exchange')">Обмен</button>
+            <button class="nav-btn" onclick="showSection('s-invest')">Инвест</button>
+            <button class="nav-btn" onclick="showSection('s-leaderboard')">Лидеры</button>
+        </nav>
+        <button style="background: #333; margin-top: 10px;" onclick="logout()">Выход</button>
+    </div>
+
+    <div id="s-cars" class="section" style="padding-bottom: 80px;">
+        <h3>Автосалон</h3>
+        <div id="car-list"></div>
+        <hr>
+        <h3>Мой гараж</h3>
+        <div id="my-garage"></div>
+    </div>
+
+    <script>
+        // --- КОНФИГУРАЦИЯ FIREBASE ---
+        const firebaseConfig = {
+            databaseURL: "https://try-bank-9856c-default-rtdb.firebaseio.com/"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        // --- ГЛОБАЛЬНЫЕ ПЕРЕМЕННЫЕ ---
+        let currentUser = null;
+        let usersData = {};
+        let currentCandles = [];
+
+        // --- АВТОРИЗАЦИЯ ---
+        function toggleAuth(isLogin) {
+            document.getElementById('login-form').style.display = isLogin ? 'block' : 'none';
+            document.getElementById('reg-form').style.display = isLogin ? 'none' : 'block';
+        }
+
+        async function handleAuth(type) {
+            const login = document.getElementById(`auth-${type === 'login' ? 'login' : 'reg-login'}`).value.trim();
+            const pass = document.getElementById(`auth-${type === 'login' ? 'pass' : 'reg-pass'}`).value.trim();
+
+            if (!login || !pass) return alert("Заполните поля");
+
+            const snapshot = await db.ref('users').once('value');
+            const users = snapshot.val() || {};
+
+            if (type === 'register') {
+                if (users[login]) return alert("Логин занят");
+                const newUser = {
+                    login: login,
+                    pass: pass,
+                    balanceRUB: 1000,
+                    balanceUSD: 0,
+                    cardNumber: generateCardNumber(),
+                    history: [{msg: "Открытие счета", sum: "+1000", date: new Date().toLocaleDateString()}],
+                    hasLicense: false,
+                    licenseTimer: 0,
+                    cars: []
+                };
+                await db.ref('users/' + login).set(newUser);
+                alert("Успешная регистрация!");
+                loginUser(newUser);
+            } else {
+                if (users[login] && users[login].pass === pass) {
+                    loginUser(users[login]);
+                } else {
+                    alert("Неверные данные");
+                }
+            }
+        }
+
+        function generateCardNumber() {
+            let res = "";
+            for(let i=0; i<4; i++) {
+                res += Math.floor(1000 + Math.random() * 9000) + (i < 3 ? " " : "");
+            }
+            return res;
+        }
+
+        function loginUser(user) {
+            currentUser = user;
+            document.getElementById('auth-container').classList.remove('active');
+            document.getElementById('main-app').classList.add('active');
+            startSync();
+            initInvest();
+            renderCars();
+        }
+
+        function logout() { location.reload(); }
+
+        // --- СИНХРОНИЗАЦИЯ ДАННЫХ ---
+        function startSync() {
+            db.ref('users').on('value', (snap) => {
+                usersData = snap.val();
+                if (currentUser) {
+                    currentUser = usersData[currentUser.login];
+                    updateUI();
+                }
+            });
+        }
+
+        function updateUI() {
+            document.getElementById('user-display-name').innerText = currentUser.login;
+            document.getElementById('user-display-card').innerText = currentUser.cardNumber;
+            document.getElementById('card-number-full').innerText = currentUser.cardNumber;
+            document.getElementById('balance-rub').innerText = `${currentUser.balanceRUB.toLocaleString()} ₽`;
+            document.getElementById('balance-usd').innerText = `${currentUser.balanceUSD.toLocaleString()} $`;
+            
+            // История
+            const hDiv = document.getElementById('history-list');
+            hDiv.innerHTML = currentUser.history.slice(-5).reverse().map(h => `
+                <div class="history-item">
+                    <b>${h.sum}</b> | ${h.msg} <br><small>${h.date}</small>
+                </div>
+            `).join('');
+
+            // Документы/Обмен
+            if (currentUser.hasLicense) {
+                document.getElementById('exchange-locked').style.display = 'none';
+                document.getElementById('exchange-unlocked').style.display = 'block';
+            } else if (currentUser.licenseTimer > 0) {
+                document.getElementById('exchange-locked').innerHTML = `<p>Ожидайте... Заявка обрабатывается</p>`;
+                checkTimer();
+            }
+
+            renderLeaderboard();
+        }
+
+        // --- ФУНКЦИИ БАНКА ---
+        async function executeTransfer() {
+            const targetCard = document.getElementById('tr-card').value.trim();
+            const amount = parseInt(document.getElementById('tr-amount').value);
+
+            if (amount > currentUser.balanceRUB) return alert("Недостаточно средств");
+            
+            let targetUserLogin = null;
+            for (let login in usersData) {
+                if (usersData[login].cardNumber === targetCard) {
+                    targetUserLogin = login;
+                    break;
+                }
+            }
+
+            if (!targetUserLogin) return alert("Карта не найдена");
+            if (targetUserLogin === currentUser.login) return alert("Нельзя переводить себе");
+
+            const date = new Date().toLocaleString();
+            // Списание
+            const myHistory = [...currentUser.history, {msg: `Перевод пользователю ${targetUserLogin}`, sum: `-${amount}`, date}];
+            await db.ref(`users/${currentUser.login}`).update({
+                balanceRUB: currentUser.balanceRUB - amount,
+                history: myHistory
+            });
+
+            // Зачисление
+            const targetUser = usersData[targetUserLogin];
+            const targetHistory = [...(targetUser.history || []), {msg: `Перевод от ${currentUser.login}`, sum: `+${amount}`, date}];
+            await db.ref(`users/${targetUserLogin}`).update({
+                balanceRUB: targetUser.balanceRUB + amount,
+                history: targetHistory
+            });
+
+            alert("Перевод выполнен!");
+        }
+
+        function mineMoney() {
+            db.ref(`users/${currentUser.login}`).update({
+                balanceRUB: currentUser.balanceRUB + 1
+            });
+        }
+
+        // --- ОБМЕН И ВЕРИФИКАЦИЯ ---
+        function openVerification() {
+            if (currentUser.balanceRUB < 50000) return alert("Нужно 50.000 ₽");
+            showSection('s-docs');
+        }
+
+        function checkStep1() {
+            const val = document.getElementById('doc-numbers').value.split(' ').filter(n => n.length === 3);
+            if (val.length < 50) return alert("Нужно 50 трехзначных чисел!");
+            
+            document.getElementById('doc-step-1').style.display = 'none';
+            document.getElementById('doc-step-2').style.display = 'block';
+            
+            let html = "";
+            for(let i=0; i<5; i++) {
+                let a = Math.floor(Math.random()*10), b = Math.floor(Math.random()*10);
+                html += `<p>${a} x ${b} = <input type="number" class="math-ans" data-res="${a*b}"></p>`;
+            }
+            document.getElementById('math-problems').innerHTML = html;
+        }
+
+        async function checkStep2() {
+            const inputs = document.querySelectorAll('.math-ans');
+            for(let input of inputs) {
+                if (parseInt(input.value) !== parseInt(input.dataset.res)) return alert("Ошибка в примерах!");
+            }
+
+            const fiveHours = Date.now() + (5 * 60 * 60 * 1000);
+            await db.ref(`users/${currentUser.login}`).update({
+                balanceRUB: currentUser.balanceRUB - 50000,
+                licenseTimer: fiveHours
+            });
+            document.getElementById('doc-step-2').style.display = 'none';
+            document.getElementById('doc-step-3').style.display = 'block';
+        }
+
+        function checkTimer() {
+            const timerEl = document.getElementById('wait-timer');
+            const interval = setInterval(async () => {
+                const now = Date.now();
+                const diff = currentUser.licenseTimer - now;
+                if (diff <= 0) {
+                    clearInterval(interval);
+                    await db.ref(`users/${currentUser.login}`).update({ hasLicense: true, licenseTimer: 0 });
+                    alert("Лицензия получена!");
+                    showSection('s-exchange');
+                } else {
+                    const h = Math.floor(diff/3600000);
+                    const m = Math.floor((diff%3600000)/60000);
+                    const s = Math.floor((diff%60000)/1000);
+                    if(timerEl) timerEl.innerText = `${h}:${m}:${s}`;
+                }
+            }, 1000);
+        }
+
+        function calcExchange() {
+            const rub = document.getElementById('ex-rub').value;
+            document.getElementById('ex-res').innerText = (rub / 100).toFixed(2);
+        }
+
+        async function executeExchange() {
+            const rub = parseInt(document.getElementById('ex-rub').value);
+            if (rub > currentUser.balanceRUB) return alert("Недостаточно ₽");
+            
+            await db.ref(`users/${currentUser.login}`).update({
+                balanceRUB: currentUser.balanceRUB - rub,
+                balanceUSD: currentUser.balanceUSD + (rub / 100)
+            });
+            alert("Обмен завершен!");
+        }
+
+        // --- ИНВЕСТИЦИИ ---
+        function initInvest() {
+            const types = ['green', 'red'];
+            currentCandles = Array.from({length: 3}, () => types[Math.floor(Math.random()*2)]);
+            const area = document.getElementById('candle-area');
+            area.innerHTML = currentCandles.map(c => `<div class="candle ${c}"></div>`).join('');
+            
+            document.getElementById('invest-hint').innerText = "Обучение: 2G->Down, 1R+1G->Up, 3R->Up, 3G->Down";
+        }
+
+        async function makeTrade(prediction) {
+            const amount = parseInt(document.getElementById('inv-amount').value);
+            if (!amount || amount <= 0) return alert("Введите ставку");
+            
+            // Логика из ТЗ
+            let result = "";
+            const gCount = currentCandles.filter(c => c === 'green').length;
+            const rCount = currentCandles.filter(c => c === 'red').length;
+
+            if (gCount === 2) result = "down";
+            else if (rCount === 1 && gCount === 1) result = "up";
+            else if (rCount === 3) result = "up";
+            else if (gCount === 3) result = "down";
+            else result = Math.random() > 0.5 ? "up" : "down";
+
+            if (prediction === result) {
+                alert("Правильно! Вы получили +80%");
+                await db.ref(`users/${currentUser.login}`).update({ balanceRUB: currentUser.balanceRUB + (amount * 0.8) });
+            } else {
+                alert("Неверно. Потеря ставки.");
+                await db.ref(`users/${currentUser.login}`).update({ balanceRUB: currentUser.balanceRUB - amount });
+            }
+            initInvest();
+        }
+
+        // --- ЛИДЕРБОРД ---
+        function renderLeaderboard() {
+            const sorted = Object.values(usersData).sort((a,b) => b.balanceRUB - a.balanceRUB);
+            const table = document.getElementById('leader-table');
+            table.innerHTML = sorted.map(u => `
+                <tr>
+                    <td>${u.login}</td>
+                    <td>${u.balanceRUB.toFixed(0)}</td>
+                    <td>${u.balanceUSD.toFixed(1)}</td>
+                </tr>
+            `).join('');
+        }
+
+        // --- CAR ZONE (FROM CONTEXT) ---
+        const CARS = [
+            {id:1, name: "Lada Granta", price: 500000},
+            {id:2, name: "Hyundai Solaris", price: 1200000},
+            {id:3, name: "BMW M5", price: 8000000},
+            {id:4, name: "Tesla Model S", price: 10000000},
+            {id:5, name: "Audi RS6", price: 12000000},
+            {id:6, name: "Lamborghini Huracan", price: 25000000},
+            {id:7, name: "Ferrari SF90", price: 45000000},
+            {id:8, name: "Bugatti Chiron", price: 150000000},
+            {id:9, name: "Rolls-Royce Cullinan", price: 60000000},
+            {id:10, name: "Zhiguli (Gold)", price: 1000000}
+        ];
+
+        function renderCars() {
+            const list = document.getElementById('car-list');
+            list.innerHTML = CARS.map(car => `
+                <div style="border: 1px solid #ddd; padding: 10px; margin: 5px; border-radius: 10px;">
+                    <b>${car.name}</b> - ${car.price.toLocaleString()} ₽
+                    <button onclick="buyCar(${car.id})" style="width: auto; padding: 5px 10px; font-size: 12px; float: right;">Купить</button>
+                    <div style="clear: both;"></div>
+                </div>
+            `).join('');
+            
+            const myGarage = document.getElementById('my-garage');
+            if (currentUser.cars) {
+                myGarage.innerHTML = currentUser.cars.map((c, idx) => `
+                    <div style="background: #eef; padding: 10px; margin: 5px; border-radius: 10px;">
+                        🚗 ${c.name} | HP: ${c.hp}/100
+                        <button onclick="driveCar(${idx})" style="width: auto; padding: 5px;">Ехать</button>
+                    </div>
+                `).join('');
+            }
+        }
+
+        async function buyCar(id) {
+            const car = CARS.find(c => c.id === id);
+            if (currentUser.balanceRUB < car.price) return alert("Недостаточно денег");
+            
+            const myCars = currentUser.cars || [];
+            myCars.push({...car, hp: 100});
+            
+            await db.ref(`users/${currentUser.login}`).update({
+                balanceRUB: currentUser.balanceRUB - car.price,
+                cars: myCars
+            });
+            alert("Машина куплена!");
+        }
+
+        function driveCar(idx) {
+            const car = currentUser.cars[idx];
+            if (car.hp <= 0) return alert("Машина сломана!");
+            
+            car.hp -= 10;
+            alert(`Вы прокатились на ${car.name}! Состояние: ${car.hp}%`);
+            db.ref(`users/${currentUser.login}/cars/${idx}`).update({ hp: car.hp });
+        }
+
+        // --- UI UTILS ---
+        function showSection(id) {
+            document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+            document.getElementById(id).classList.add('active');
+            if(id === 's-cars') renderCars();
+        }
+
+        // Вставка кнопки "Машины" в навигацию (дополнительно)
+        const nav = document.querySelector('nav');
+        const carBtn = document.createElement('button');
+        carBtn.className = "nav-btn";
+        carBtn.innerText = "Машины";
+        carBtn.onclick = () => showSection('s-cars');
+        nav.appendChild(carBtn);
+
+    </script>
+</body>
+</html>
